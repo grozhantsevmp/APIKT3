@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Работа с IndexedDB</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 24px;
+    }
+
+    .controls {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    input, button {
+      padding: 8px 10px;
+      font-size: 14px;
+    }
+
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      max-width: 860px;
+    }
+
+    th, td {
+      border: 1px solid #ddd;
+      padding: 8px;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      background: #f7f7f7;
+    }
+
+    .action {
+      color: #005bd2;
+      cursor: pointer;
+      text-decoration: underline;
+      user-select: none;
+    }
+  </style>
+</head>
+<body>
+  <h1>Список записей</h1>
+
+  <div class="controls">
+    <input id="nameInput" type="text" placeholder="Имя">
+    <input id="emailInput" type="text" placeholder="Email">
+    <button onclick="saveItem()">Добавить</button>
+  </div>
+
+  <table id="itemsTable">
+    <thead>
+      <tr>
+        <th>Ключ</th>
+        <th>Имя</th>
+        <th>Email</th>
+        <th>Изменить</th>
+        <th>Удалить</th>
+      </tr>
+    </thead>
+    <tbody id="itemsBody"></tbody>
+  </table>
+
+  <script>
+    const dbName = "demoDB";
+    const tableName = "tableName";
+    let db = null;
+
+    const request = indexedDB.open(dbName, 1);
+
+    request.onupgradeneeded = function (event) {
+      const database = event.target.result;
+      if (!database.objectStoreNames.contains(tableName)) {
+        database.createObjectStore(tableName, { keyPath: "id", autoIncrement: true });
+      }
+    };
+
+    request.onsuccess = function (event) {
+      db = event.target.result;
+      updateTable();
+    };
+
+    request.onerror = function (event) {
+      console.error("Ошибка открытия IndexedDB:", event.target.error);
+    };
+
+    function updateTable() {
+      if (!db) return;
+
+      const tbody = document.getElementById("itemsBody");
+      tbody.innerHTML = "";
+
+      const transaction = db.transaction([tableName], "readonly");
+      const store = transaction.objectStore(tableName);
+      const getAllRequest = store.getAll();
+
+      getAllRequest.onsuccess = function () {
+        const rows = getAllRequest.result;
+
+        rows.forEach((item) => {
+          const tr = document.createElement("tr");
+
+          tr.innerHTML = `
+            <td>${item.id}</td>
+            <td id="name-${item.id}" contenteditable="true">${item.name ?? ""}</td>
+            <td id="email-${item.id}" contenteditable="true">${item.email ?? ""}</td>
+            <td><span class='action' onclick='updateItem("${item.id}")'>Изменить</span></td>
+            <td><span class='action' onclick='deleteItem("${item.id}")'>Удалить</span></td>
+          `;
+
+          tbody.appendChild(tr);
+        });
+      };
+
+      getAllRequest.onerror = function (event) {
+        console.error("Ошибка чтения записей:", event.target.error);
+      };
+    }
+
+    function saveItem() {
+      if (!db) {
+        alert("База данных еще не инициализирована");
+        return;
+      }
+
+      const nameInput = document.getElementById("nameInput");
+      const emailInput = document.getElementById("emailInput");
+      const name = nameInput.value.trim();
+      const email = emailInput.value.trim();
+
+      if (!name || !email) {
+        alert("Введите имя и email");
+        return;
+      }
+
+      const transaction = db.transaction([tableName], "readwrite");
+      const store = transaction.objectStore(tableName);
+      const addRequest = store.add({ name, email });
+
+      addRequest.onsuccess = function () {
+        nameInput.value = "";
+        emailInput.value = "";
+        updateTable();
+        alert("Запись успешно добавлена");
+      };
+
+      addRequest.onerror = function (event) {
+        console.error("Ошибка добавления записи:", event.target.error);
+      };
+    }
+
+    function updateItem(key) {
+      if (!db) return;
+
+      const id = Number(key);
+      const nameCell = document.getElementById(`name-${id}`);
+      const emailCell = document.getElementById(`email-${id}`);
+
+      if (!nameCell || !emailCell) {
+        alert("Не удалось найти редактируемые поля");
+        return;
+      }
+
+      const updatedItem = {
+        id,
+        name: nameCell.textContent.trim(),
+        email: emailCell.textContent.trim()
+      };
+
+      const transaction = db.transaction([tableName], "readwrite");
+      const store = transaction.objectStore(tableName);
+      const putRequest = store.put(updatedItem);
+
+      putRequest.onsuccess = function () {
+        updateTable();
+        alert("Запись успешно изменена");
+      };
+
+      putRequest.onerror = function (event) {
+        console.error("Ошибка изменения записи:", event.target.error);
+      };
+    }
+
+    function deleteItem(key) {
+      if (!db) return;
+
+      const id = Number(key);
+      const transaction = db.transaction([tableName], "readwrite");
+      const store = transaction.objectStore(tableName);
+      const deleteRequest = store.delete(id);
+
+      deleteRequest.onsuccess = function () {
+        updateTable();
+        alert("Запись успешно удалена");
+      };
+
+      deleteRequest.onerror = function (event) {
+        console.error("Ошибка удаления записи:", event.target.error);
+      };
+    }
+  </script>
+</body>
+</html>
